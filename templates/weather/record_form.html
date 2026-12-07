@@ -1,0 +1,1 @@
+{% extends "base.html" %}{% block content %}<div class="form-card mx-auto"><h1 class="h3 fw-bold mb-3">{{ heading }}</h1><form method="post">{% csrf_token %}{{ form.as_p }}<div class="d-flex gap-2 mt-3"><button class="btn btn-success">Save record</button><a class="btn btn-outline-secondary" href="{% url 'records' %}">Cancel</a></div></form></div>{% endblock %}

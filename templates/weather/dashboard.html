@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+<div><h1 class="h2 fw-bold mb-1">Weather Trend Reports</h1><p class="text-muted mb-0">Explore temperature and rainfall patterns across years.</p></div>
+</div>
+<form class="filter-panel row g-2 align-items-end mb-4">
+<div class="col-md-5"><label class="form-label">Location</label><input class="form-control" name="location" value="{{ selected_location }}" placeholder="Search location"></div>
+<div class="col-md-3"><label class="form-label">Year</label><input class="form-control" type="number" name="year" value="{{ selected_year }}" placeholder="e.g. 2025"></div>
+<div class="col-md-4 d-flex gap-2"><button class="btn btn-dark flex-fill">Apply filters</button><a class="btn btn-outline-secondary" href="{% url 'weather_reports' %}">Clear</a></div>
+</form>
+<div class="row g-3 mb-4">
+<div class="col-6 col-lg-3"><div class="stat-card"><span>Average temperature</span><strong>{% if stats.avg_temp != None %}{{ stats.avg_temp|floatformat:1 }}°C{% else %}—{% endif %}</strong></div></div>
+<div class="col-6 col-lg-3"><div class="stat-card"><span>Total rainfall</span><strong>{% if stats.total_rain != None %}{{ stats.total_rain|floatformat:1 }} mm{% else %}0 mm{% endif %}</strong></div></div>
+<div class="col-6 col-lg-3"><div class="stat-card"><span>Hottest month</span><strong>{% if hottest_month %}{{ hottest_month.0 }} · {{ hottest_month.1 }}°C{% else %}—{% endif %}</strong></div></div>
+<div class="col-6 col-lg-3"><div class="stat-card"><span>Coldest month</span><strong>{% if coldest_month %}{{ coldest_month.0 }} · {{ coldest_month.1 }}°C{% else %}—{% endif %}</strong></div></div>
+</div>
+<div class="row g-3 mb-3">
+<div class="col-lg-8"><div class="chart-card"><h2 class="h5">Monthly average temperature</h2><p class="chart-caption">Average daily temperature by month</p><canvas id="monthlyTemp" role="img" aria-label="Monthly average temperature chart"></canvas></div></div>
+<div class="col-lg-4"><div class="chart-card"><h2 class="h5">Monthly rainfall</h2><p class="chart-caption">Total rainfall by month</p><canvas id="monthlyRain" role="img" aria-label="Monthly rainfall chart"></canvas><p class="small text-muted mt-2 mb-0">{% if rain_month %}Highest rainfall: {{ rain_month.0 }} ({{ rain_month.1|floatformat:1 }} mm){% else %}No rainfall records yet.{% endif %}</p></div></div>
+</div>
+<div class="row g-3 mb-4">
+<div class="col-lg-6"><div class="chart-card"><h2 class="h5">Average temperature by year</h2><p class="chart-caption">Year-over-year average daily temperature</p><canvas id="yearTemp" role="img" aria-label="Average temperature by year chart"></canvas></div></div>
+<div class="col-lg-6"><div class="chart-card"><h2 class="h5">Total rainfall by year</h2><p class="chart-caption">Annual rainfall totals</p><canvas id="yearRain" role="img" aria-label="Total rainfall by year chart"></canvas></div></div>
+</div>
+<div class="chart-card"><div class="d-flex justify-content-between align-items-center mb-3"><h2 class="h5 mb-0">Recent weather records</h2><a href="{% url 'records' %}">View all</a></div>
+{% if recent_records %}<div class="table-responsive"><table class="table align-middle"><thead><tr><th>Location</th><th>Date</th><th>Temperature</th><th>Rainfall</th></tr></thead><tbody>
+{% for r in recent_records %}<tr><td>{{ r.location }}</td><td>{{ r.date }}</td><td>{{ r.temperature }}°C</td><td>{{ r.rainfall }} mm</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="text-muted mb-0">No weather records are available yet.</p>{% endif %}
+</div>
+{{ month_labels|json_script:"month-labels" }}
+{{ temp_values|json_script:"temp-values" }}
+{{ rain_values|json_script:"rain-values" }}
+{{ year_labels|json_script:"year-labels" }}
+{{ year_temps|json_script:"year-temps" }}
+{{ year_rain|json_script:"year-rain" }}
+<script>
+function readJson(id) {
+    return JSON.parse(document.getElementById(id).textContent);
+}
+
+const monthLabels = readJson("month-labels");
+const tempValues = readJson("temp-values");
+const rainValues = readJson("rain-values");
+const yearLabels = readJson("year-labels");
+const yearTemps = readJson("year-temps");
+const yearRain = readJson("year-rain");
+
+function drawChart(canvasId, labels, values, options) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+
+    const width = Math.max(220, canvas.parentElement.clientWidth - 40);
+    const height = canvasId.startsWith("year") ? 260 : 300;
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = width * ratio;
+    canvas.height = height * ratio;
+    canvas.style.width = width + "px";
+    canvas.style.height = height + "px";
+
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    const padding = { left: 58, right: 18, top: 18, bottom: 42 };
+    const chartWidth = width - padding.left - padding.right;
+    const chartHeight = height - padding.top - padding.bottom;
+    const usable = values.filter(value => value !== null && value !== undefined && Number.isFinite(value));
+
+    if (!usable.length) {
+        ctx.fillStyle = "#6b7c73";
+        ctx.font = "14px system-ui";
+        ctx.textAlign = "center";
+        ctx.fillText("No data available", padding.left + chartWidth / 2, padding.top + chartHeight / 2);
+        return;
+    }
+
+    let min = options.startZero ? 0 : Math.min(...usable);
+    let max = Math.max(...usable);
+    if (options.startZero) {
+        max = max > 0 ? max * 1.15 : 1;
+    } else if (min === max) {
+        min -= 1;
+        max += 1;
+    } else {
+        const spread = max - min;
+        min -= spread * 0.15;
+        max += spread * 0.15;
+    }
+
+    ctx.strokeStyle = "#dfe7e2";
+    ctx.fillStyle = "#6b7c73";
+    ctx.lineWidth = 1;
+    ctx.font = "12px system-ui";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+
+    const gridCount = 4;
+    for (let i = 0; i <= gridCount; i++) {
+        const y = padding.top + chartHeight * i / gridCount;
+        const value = max - (max - min) * i / gridCount;
+        ctx.beginPath();
+        ctx.moveTo(padding.left, y);
+        ctx.lineTo(padding.left + chartWidth, y);
+        ctx.stroke();
+        ctx.fillText(value.toFixed(options.decimals || 0) + options.unit, padding.left - 8, y);
+    }
+
+    const slotWidth = chartWidth / labels.length;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    labels.forEach((label, index) => {
+        const x = padding.left + slotWidth * (index + 0.5);
+        ctx.fillText(label, x, padding.top + chartHeight + 10);
+    });
+
+    if (options.type === "bar") {
+        const barWidth = Math.min(slotWidth * 0.62, 52);
+        const gradient = ctx.createLinearGradient(0, padding.top, 0, padding.top + chartHeight);
+        gradient.addColorStop(0, options.color);
+        gradient.addColorStop(1, options.fill);
+        ctx.fillStyle = gradient;
+        values.forEach((value, index) => {
+            if (value === null || value === undefined || !Number.isFinite(value)) return;
+            const x = padding.left + slotWidth * (index + 0.5);
+            const y = padding.top + chartHeight - ((value - min) / (max - min)) * chartHeight;
+            const barHeight = Math.max(2, padding.top + chartHeight - y);
+            const radius = Math.min(7, barWidth / 2, barHeight / 2);
+            ctx.beginPath();
+            ctx.roundRect(x - barWidth / 2, y, barWidth, barHeight, [radius, radius, 2, 2]);
+            ctx.fill();
+        });
+    } else {
+        const points = values.map((value, index) => {
+            if (value === null || value === undefined || !Number.isFinite(value)) return null;
+            return {
+                x: padding.left + slotWidth * (index + 0.5),
+                y: padding.top + chartHeight - ((value - min) / (max - min)) * chartHeight
+            };
+        });
+        const area = ctx.createLinearGradient(0, padding.top, 0, padding.top + chartHeight);
+        area.addColorStop(0, "rgba(22, 121, 79, 0.24)");
+        area.addColorStop(1, "rgba(22, 121, 79, 0.015)");
+
+        ctx.beginPath();
+        let segment = [];
+        const fillSegment = () => {
+            if (segment.length < 2) {
+                segment = [];
+                return;
+            }
+            ctx.beginPath();
+            ctx.moveTo(segment[0].x, padding.top + chartHeight);
+            ctx.lineTo(segment[0].x, segment[0].y);
+            for (let i = 0; i < segment.length - 1; i++) {
+                const current = segment[i];
+                const next = segment[i + 1];
+                const middle = (current.x + next.x) / 2;
+                ctx.quadraticCurveTo(current.x, current.y, middle, (current.y + next.y) / 2);
+            }
+            ctx.lineTo(segment[segment.length - 1].x, segment[segment.length - 1].y);
+            ctx.lineTo(segment[segment.length - 1].x, padding.top + chartHeight);
+            ctx.closePath();
+            ctx.fillStyle = area;
+            ctx.fill();
+            segment = [];
+        };
+        points.forEach(point => {
+            if (!point) {
+                fillSegment();
+            } else {
+                segment.push(point);
+            }
+        });
+        fillSegment();
+
+        ctx.strokeStyle = options.color;
+        ctx.lineWidth = 3;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        segment = [];
+        const strokeSegment = () => {
+            if (segment.length === 1) {
+                ctx.beginPath();
+                ctx.arc(segment[0].x, segment[0].y, 3.5, 0, Math.PI * 2);
+                ctx.fillStyle = options.color;
+                ctx.fill();
+                segment = [];
+                return;
+            }
+            if (segment.length < 2) return;
+            ctx.moveTo(segment[0].x, segment[0].y);
+            for (let i = 0; i < segment.length - 1; i++) {
+                const current = segment[i];
+                const next = segment[i + 1];
+                const middle = (current.x + next.x) / 2;
+                ctx.quadraticCurveTo(current.x, current.y, middle, (current.y + next.y) / 2);
+            }
+            ctx.lineTo(segment[segment.length - 1].x, segment[segment.length - 1].y);
+            segment = [];
+        };
+        points.forEach(point => {
+            if (!point) {
+                strokeSegment();
+            } else {
+                segment.push(point);
+            }
+        });
+        strokeSegment();
+        ctx.stroke();
+
+        points.forEach((point, index) => {
+            if (!point) return;
+            ctx.beginPath();
+            ctx.arc(point.x, point.y, 4, 0, Math.PI * 2);
+            ctx.fillStyle = "#fff";
+            ctx.fill();
+            ctx.strokeStyle = options.color;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        });
+    }
+}
+
+function renderDashboardCharts() {
+    drawChart("monthlyTemp", monthLabels, tempValues, { type: "line", color: "#16794f", decimals: 1, unit: "°C" });
+    drawChart("monthlyRain", monthLabels, rainValues, { type: "bar", color: "#3292d0", fill: "#a7daf5", startZero: true, decimals: 0, unit: " mm" });
+    drawChart("yearTemp", yearLabels, yearTemps, { type: "line", color: "#16794f", decimals: 1, unit: "°C" });
+    drawChart("yearRain", yearLabels, yearRain, { type: "bar", color: "#3292d0", fill: "#a7daf5", startZero: true, decimals: 0, unit: " mm" });
+}
+
+renderDashboardCharts();
+window.addEventListener("resize", renderDashboardCharts);
+</script>
+{% endblock %}

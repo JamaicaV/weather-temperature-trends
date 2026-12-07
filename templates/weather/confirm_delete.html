@@ -1,0 +1,1 @@
+{% extends "base.html" %}{% block content %}<div class="form-card mx-auto"><h1 class="h3">Delete weather record?</h1><p>Delete {{ record.location }} record for {{ record.date }}?</p><form method="post">{% csrf_token %}<button class="btn btn-danger">Yes, delete</button> <a class="btn btn-outline-secondary" href="{% url 'records' %}">Cancel</a></form></div>{% endblock %}

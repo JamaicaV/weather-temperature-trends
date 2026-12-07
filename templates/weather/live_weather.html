@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<div class="mb-4">
+    <h1 class="h2 fw-bold">Real-Time Weather</h1>
+    <p class="text-muted">
+        Current weather conditions and seven-day forecast.
+    </p>
+</div>
+
+<form method="GET" class="row g-2 mb-4">
+    <div class="col-md-8">
+        <input
+            type="text"
+            name="location"
+            class="form-control"
+            value="{{ place }}"
+            placeholder="Enter city or municipality"
+            required
+        >
+    </div>
+
+    <div class="col-md-4">
+        <button class="btn btn-success w-100">
+            Search Weather
+        </button>
+    </div>
+</form>
+
+{% if error %}
+    <div class="alert alert-danger">{{ error }}</div>
+{% endif %}
+
+{% if current %}
+
+<div class="chart-card mb-4">
+
+    <h2 class="h4">{{ location_name }}</h2>
+    <p class="text-muted">Current weather conditions</p>
+
+    <div class="row g-3">
+
+        <div class="col-6 col-md-4">
+            <div class="stat-card">
+                <span>Temperature</span>
+                <strong>{{ current.temperature_2m }}°C</strong>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4">
+            <div class="stat-card">
+                <span>Feels Like</span>
+                <strong>{{ current.apparent_temperature }}°C</strong>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4">
+            <div class="stat-card">
+                <span>Humidity</span>
+                <strong>{{ current.relative_humidity_2m }}%</strong>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4">
+            <div class="stat-card">
+                <span>Rainfall</span>
+                <strong>{{ current.precipitation }} mm</strong>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4">
+            <div class="stat-card">
+                <span>Wind Speed</span>
+                <strong>{{ current.wind_speed_10m }} km/h</strong>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4">
+            <div class="stat-card">
+                <span>Updated</span>
+                <strong>{{ current.time }}</strong>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<div class="chart-card">
+
+    <h2 class="h4 mb-3">7-Day Weather Forecast</h2>
+
+    <div class="table-responsive">
+        <table class="table table-bordered">
+
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Maximum</th>
+                    <th>Minimum</th>
+                    <th>Rainfall</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for day in forecast %}
+                <tr>
+                    <td>{{ day.date }}</td>
+                    <td>{{ day.max }}°C</td>
+                    <td>{{ day.min }}°C</td>
+                    <td>{{ day.rain }} mm</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+
+        </table>
+    </div>
+
+</div>
+
+{% endif %}
+
+{% endblock %}
